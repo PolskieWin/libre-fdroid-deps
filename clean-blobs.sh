@@ -41,5 +41,5 @@ for sub in "${SUBMODULES[@]}"; do
       -iname '*.dll' -o \
       -iname '*.exe' -o \
       -name '.DS_Store' \
-    \) -print -delete
+    \) -print -exec rm -f {} +
 done
