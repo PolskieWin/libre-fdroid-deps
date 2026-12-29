@@ -1,0 +1,18 @@
+[submodule "MobileGlues"]
+	path = MobileGlues
+	url = https://github.com/MobileGL-Dev/MobileGlues.git
+[submodule "LTW"]
+	path = LTW
+	url = https://github.com/MojoLauncher/LTW.git
+[submodule "gl4es"]
+	path = gl4es
+	url = https://github.com/PojavLauncherTeam/gl4es.git
+[submodule "openal-soft"]
+	path = openal-soft
+	url = https://github.com/kcat/openal-soft.git
+[submodule "oboe"]
+	path = oboe
+	url = https://github.com/google/oboe.git
+[submodule "caciocavallo17"]
+	path = caciocavallo17
+	url = https://github.com/MojoLauncher/caciocavallo17.git

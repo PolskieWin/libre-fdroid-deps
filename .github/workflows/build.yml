@@ -1,0 +1,100 @@
+name: Build F-Droid Deps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository with recursive submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build binutils unzip
+
+      - name: Install Android NDK 29.0.14206865
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+
+      - name: Clean non-source blobs
+        run: |
+          ./clean-blobs.sh
+
+      - name: Assert zero binary artifacts remain
+        run: |
+          found="$(find . -name .git -prune -o -type f \( \
+            -iname '*.spv' -o \
+            -iname '*.jar' -o \
+            -iname '*.so' -o \
+            -iname '*.apk' -o \
+            -iname '*.a' -o \
+            -iname '*.dll' -o \
+            -iname '*.exe' \
+          \) -print)"
+          if [ -n "${found}" ]; then
+            echo "Found forbidden binary artifacts:"
+            echo "${found}"
+            exit 1
+          fi
+          echo "OK: zero binary artifacts remain."
+
+      - name: Build all F-Droid dependencies (arm64-v8a)
+        run: |
+          ./build-fdroid-deps.sh \
+            --ndk "${ANDROID_HOME}/ndk/29.0.14206865" \
+            --abi arm64-v8a \
+            --out-jni out/jni/arm64-v8a \
+            --out-cacio out/cacio17 \
+            --build-dir _build
+
+      - name: Verify native shared libraries
+        run: |
+          set -euo pipefail
+          for lib in libmobileglues.so libltw.so libgl4es_114.so libopenal.so; do
+            path="out/jni/arm64-v8a/${lib}"
+            test -f "${path}"
+            echo "=== ${lib} ==="
+            ls -lh "${path}"
+            readelf -h "${path}" | grep -E 'Class:|Machine:'
+            readelf -h "${path}" | grep -q 'AArch64'
+            dynamic="$(readelf -d "${path}")"
+            echo "${dynamic}" | grep -E 'SONAME|NEEDED'
+            echo "${dynamic}" | grep -q "SONAME.*\[${lib}\]"
+            if echo "${dynamic}" | grep -q 'NEEDED.*libc++_shared.so'; then
+              echo "FAIL: ${lib} depends on libc++_shared.so"
+              exit 1
+            fi
+          done
+
+      - name: Verify cacio-tta.jar and version file
+        run: |
+          set -euo pipefail
+          jar_path="out/cacio17/cacio-tta.jar"
+          ver_path="out/cacio17/version"
+          test -f "${jar_path}"
+          test -f "${ver_path}"
+          echo "=== cacio-tta.jar ==="
+          ls -lh "${jar_path}"
+          echo "version=$(cat "${ver_path}")"
+          manifest="$(unzip -p "${jar_path}" META-INF/MANIFEST.MF | tr -d '\r')"
+          echo "${manifest}"
+          echo "${manifest}" | grep -q '^Premain-Class: com.github.caciocavallosilano.cacio.ctc.CTCPreloadAgent$'
+          entries="$(jar tf "${jar_path}")"
+          echo "${entries}" | grep -q 'com/github/caciocavallosilano/cacio/ctc/CTCPreloadAgent.class'
+          echo "${entries}" | grep -q 'com/github/caciocavallosilano/cacio/ctc/CTCToolkit.class'
+          echo "OK: cacio-tta.jar verified."
