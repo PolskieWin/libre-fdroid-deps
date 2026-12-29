@@ -9,11 +9,11 @@ ABI=""
 OUT_JNI=""
 OUT_CACIO=""
 BUILD_DIR=""
-ONLY="mobileglues,ltw,gl4es,openal,cacio17"
+ONLY="mobileglues,ltw,gl4es,openal,spvc,cacio17"
 
 usage() {
   echo "Usage: $0 --ndk <path> --abi <abi> --out-jni <dir> --out-cacio <dir> --build-dir <dir> [--only <targets>]" >&2
-  echo "Targets: mobileglues,ltw,gl4es,openal,cacio17" >&2
+  echo "Targets: mobileglues,ltw,gl4es,openal,spvc,cacio17" >&2
   exit 1
 }
 
@@ -45,7 +45,7 @@ NEED_NATIVE=0
 NEED_CACIO=0
 for t in "${TARGET_LIST[@]}"; do
   case "${t}" in
-    mobileglues|ltw|gl4es|openal) NEED_NATIVE=1 ;;
+    mobileglues|ltw|gl4es|openal|spvc) NEED_NATIVE=1 ;;
     cacio17) NEED_CACIO=1 ;;
     *) echo "Error: unknown target '${t}'" >&2; usage ;;
   esac
@@ -151,6 +151,23 @@ if want_target openal; then
     -DOBOE_SOURCE="${ROOT_DIR}/oboe"
   cmake --build "${OAL_BUILD}" --target OpenAL -j "${JOBS}"
   cp -f "${OAL_BUILD}/libopenal.so" "${OUT_JNI}/libopenal.so"
+fi
+
+if want_target spvc; then
+  echo "==> Building libspirv-cross-c-shared.so (${ABI})"
+  SPVC_BUILD="${BUILD_DIR}/spvc-${ABI}"
+  cmake -G Ninja \
+    -S "${ROOT_DIR}/spvc-android" \
+    -B "${SPVC_BUILD}" \
+    -DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN}" \
+    -DANDROID_ABI="${ABI}" \
+    -DANDROID_PLATFORM=android-23 \
+    -DANDROID_STL=c++_static \
+    -DCMAKE_CXX_FLAGS=-O3 \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSPIRV_CROSS_DIR="${ROOT_DIR}/MobileGlues/MobileGlues-cpp/3rdparty/SPIRV-Cross"
+  cmake --build "${SPVC_BUILD}" --target spirv-cross-c-shared -j "${JOBS}"
+  cp -f "${SPVC_BUILD}/libspirv-cross-c-shared.so" "${OUT_JNI}/libspirv-cross-c-shared.so"
 fi
 
 if want_target cacio17; then
