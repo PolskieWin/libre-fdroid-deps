@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(realpath "$(dirname "$0")")"
-CACIO17_COMMIT="ff22b6c2a88f2a777a14eeb804bd30dd150a66d6"
+CACIO17_COMMIT="ff22b6c2a88f2a777a14eeb804bd30dd150a66d6-jdk25"
 
 NDK_DIR=""
 ABI=""
@@ -130,6 +130,7 @@ if want_target openal; then
     -DANDROID_PLATFORM=android-23 \
     -DANDROID_STL=c++_static \
     -DCMAKE_C_FLAGS=-O3 \
+    -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--pack-dyn-relocs=none \
     -DCMAKE_BUILD_TYPE=Release \
     -DALSOFT_BACKEND_PIPEWIRE=OFF \
     -DALSOFT_BACKEND_PULSEAUDIO=OFF \
@@ -155,17 +156,19 @@ fi
 if want_target cacio17; then
   echo "==> Building cacio-tta.jar (offline JDK 17)"
   CACIO_WORK="${BUILD_DIR}/cacio17"
+  CACIO_SRC="${CACIO_WORK}/src"
   CLASSES_DIR="${CACIO_WORK}/classes"
   SOURCES_LIST="${CACIO_WORK}/sources.txt"
   MANIFEST_FILE="${CACIO_WORK}/MANIFEST.MF"
 
   rm -rf "${CACIO_WORK}"
-  mkdir -p "${CLASSES_DIR}"
+  mkdir -p "${CACIO_SRC}" "${CLASSES_DIR}"
 
-  find \
-    "${ROOT_DIR}/caciocavallo17/cacio-shared/src/main/java" \
-    "${ROOT_DIR}/caciocavallo17/cacio-tta/src/main/java" \
-    -type f -name '*.java' | sort > "${SOURCES_LIST}"
+  cp -r "${ROOT_DIR}/caciocavallo17/cacio-shared/src/main/java/." "${CACIO_SRC}/"
+  cp -r "${ROOT_DIR}/caciocavallo17/cacio-tta/src/main/java/." "${CACIO_SRC}/"
+  python3 "${ROOT_DIR}/patch-cacio17-jdk25.py" "${CACIO_SRC}"
+
+  find "${CACIO_SRC}" -type f -name '*.java' | sort > "${SOURCES_LIST}"
 
   javac \
     -source 17 \
@@ -178,7 +181,6 @@ if want_target cacio17; then
     --add-exports=java.desktop/sun.font=ALL-UNNAMED \
     --add-exports=java.desktop/sun.java2d=ALL-UNNAMED \
     --add-exports=java.desktop/sun.java2d.pipe=ALL-UNNAMED \
-    --add-exports=java.base/sun.security.action=ALL-UNNAMED \
     --add-exports=java.desktop/sun.awt.image=ALL-UNNAMED \
     --add-exports=java.desktop/java.awt.dnd.peer=ALL-UNNAMED \
     --add-exports=java.desktop/sun.awt.datatransfer=ALL-UNNAMED \

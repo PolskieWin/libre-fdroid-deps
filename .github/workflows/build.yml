@@ -73,11 +73,19 @@ jobs:
             readelf -h "${path}" | grep -E 'Class:|Machine:'
             readelf -h "${path}" | grep -q 'AArch64'
             dynamic="$(readelf -d "${path}")"
-            echo "${dynamic}" | grep -E 'SONAME|NEEDED'
+            echo "${dynamic}" | grep -E 'SONAME|NEEDED|RELA'
             echo "${dynamic}" | grep -q "SONAME.*\[${lib}\]"
             if echo "${dynamic}" | grep -q 'NEEDED.*libc++_shared.so'; then
               echo "FAIL: ${lib} depends on libc++_shared.so"
               exit 1
+            fi
+            if [ "${lib}" = "libopenal.so" ]; then
+              if echo "${dynamic}" | grep -q 'ANDROID_RELA'; then
+                echo "FAIL: libopenal.so still uses ANDROID_RELA instead of DT_RELA"
+                exit 1
+              fi
+              echo "${dynamic}" | grep -qE '\(RELA\)'
+              echo "OK: libopenal.so uses standard DT_RELA."
             fi
           done
 
@@ -97,4 +105,48 @@ jobs:
           entries="$(jar tf "${jar_path}")"
           echo "${entries}" | grep -q 'com/github/caciocavallosilano/cacio/ctc/CTCPreloadAgent.class'
           echo "${entries}" | grep -q 'com/github/caciocavallosilano/cacio/ctc/CTCToolkit.class'
+          grep -q -- '-jdk25$' "${ver_path}"
+          echo "OK: version ends with -jdk25."
+
+          classes="$(echo "${entries}" | grep '\.class$' | sed 's/\.class$//; s|/|.|g')"
+          echo "Checking all $(echo "${classes}" | wc -l) classes for sun/security/action references..."
+          if echo "${classes}" | xargs javap -v -cp "${jar_path}" | grep -q 'sun/security/action'; then
+            echo "FAIL: found reference to sun/security/action in cacio-tta.jar"
+            exit 1
+          fi
+          echo "OK: zero sun/security/action references."
+
+          ge_javap="$(javap -v -cp "${jar_path}" com.github.caciocavallosilano.cacio.ctc.CTCGraphicsEnvironment)"
+          python3 -c '
+          import sys
+          out = sys.stdin.read()
+          bad = []
+          for line in out.splitlines():
+              if "sun/java2d/SurfaceManagerFactory" in line:
+                  bad.append(line)
+              elif "sun.java2d.SurfaceManagerFactory" in line:
+                  stripped = line.strip()
+                  if not (
+                      "= Utf8" in stripped
+                      or "= String" in stripped
+                      or "ldc " in stripped
+                      or "ldc_w " in stripped
+                  ):
+                      bad.append(line)
+          if bad:
+              print("FAIL: unexpected SurfaceManagerFactory references in CTCGraphicsEnvironment:")
+              for b in bad:
+                  print("  " + b)
+              sys.exit(1)
+          print("OK: CTCGraphicsEnvironment only references SurfaceManagerFactory via Class.forName string LDC.")
+          ' <<< "${ge_javap}"
+
+          for peer in CacioWindowPeer ProxyWindowPeer; do
+            fqcn="com.github.caciocavallosilano.cacio.peer.${peer}"
+            if ! javap -p -cp "${jar_path}" "${fqcn}" | grep -q 'getAppropriateGraphicsConfiguration('; then
+              echo "FAIL: ${fqcn} missing getAppropriateGraphicsConfiguration"
+              exit 1
+            fi
+            echo "OK: ${fqcn} declares getAppropriateGraphicsConfiguration."
+          done
           echo "OK: cacio-tta.jar verified."
