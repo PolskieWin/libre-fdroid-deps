@@ -44,14 +44,52 @@ jobs:
             -iname '*.apk' -o \
             -iname '*.a' -o \
             -iname '*.dll' -o \
-            -iname '*.exe' \
+            -iname '*.exe' -o \
+            -iname '*.dylib' \
           \) -print)"
           if [ -n "${found}" ]; then
             echo "Found forbidden binary artifacts:"
             echo "${found}"
             exit 1
           fi
-          echo "OK: zero binary artifacts remain."
+          python3 - <<'PY'
+          import os, sys
+
+          MAGICS = (
+              (b'\x7fELF', 'ELF'),
+              (b'!<arch>\n', 'AR'),
+              (b'\xfe\xed\xfa\xce', 'MachO32'),
+              (b'\xce\xfa\xed\xfe', 'MachO32LE'),
+              (b'\xfe\xed\xfa\xcf', 'MachO64'),
+              (b'\xcf\xfa\xed\xfe', 'MachO64LE'),
+              (b'\xca\xfe\xba\xbe', 'MachOFat/Class'),
+              (b'\x03\x02\x23\x07', 'SPIRV'),
+              (b'\x07\x23\x02\x03', 'SPIRV_BE'),
+          )
+
+          hits = []
+          for dp, dns, fns in os.walk('.'):
+              dns[:] = [d for d in dns if d != '.git']
+              for fn in fns:
+                  p = os.path.join(dp, fn)
+                  if os.path.islink(p):
+                      continue
+                  try:
+                      with open(p, 'rb') as f:
+                          hdr = f.read(8)
+                  except OSError:
+                      continue
+                  for magic, label in MAGICS:
+                      if hdr.startswith(magic):
+                          hits.append((label, p))
+                          break
+          if hits:
+              print("Found forbidden binary artifacts by magic header:", file=sys.stderr)
+              for label, p in hits:
+                  print(f"  {label}: {p}", file=sys.stderr)
+              sys.exit(1)
+          print("OK: zero binary artifacts remain (extensions + magic headers).")
+          PY
 
       - name: Build all F-Droid dependencies (arm64-v8a)
         run: |
