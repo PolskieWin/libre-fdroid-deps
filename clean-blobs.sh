@@ -6,6 +6,7 @@ ROOT_DIR="$(realpath "$(dirname "$0")")"
 # Remove non-source test/reference/media directories from submodule trees.
 shopt -s nullglob
 rm -rf \
+  "${ROOT_DIR}/MobileGlues/MobileGlues-cpp/3rdparty/perfetto" \
   "${ROOT_DIR}/MobileGlues/MobileGlues-cpp/3rdparty/SPIRV-Cross/tests-other" \
   "${ROOT_DIR}/MobileGlues/MobileGlues-cpp/3rdparty/SPIRV-Cross/reference" \
   "${ROOT_DIR}/MobileGlues/MobileGlues-cpp/3rdparty/SPIRV-Cross"/shaders* \
